@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retinal Hemorrhage & Lesion Detection</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body { background: #0f172a; color: #f8fafc; min-height: 100vh; padding: 24px 16px; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 28px; }
+    header h1 { font-size: 2rem; color: #38bdf8; margin-bottom: 8px; }
+    header p { color: #94a3b8; font-size: 0.98rem; }
+    .upload-card { background: #1e293b; border: 2px dashed #38bdf8; border-radius: 14px; padding: 28px; text-align: center; margin-bottom: 24px; }
+    .upload-card input[type="file"] { display: none; }
+    .btn-group { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+    .btn { padding: 12px 22px; border-radius: 8px; border: none; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: #0ea5e9; color: #fff; }
+    .btn-secondary { background: #334155; color: #e2e8f0; border: 1px solid #475569; }
+    .file-name { margin-top: 10px; font-size: 0.9rem; color: #cbd5e1; }
+    .loader { display: none; text-align: center; margin: 20px 0; color: #38bdf8; font-weight: 600; }
+    .error-box { display: none; background: #450a0a; border: 1px solid #ef4444; color: #fecaca; padding: 12px; border-radius: 8px; margin-bottom: 20px; text-align: center; }
+    .results { display: none; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; text-align: center; }
+    .stat-label { font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px; text-transform: uppercase; }
+    .stat-value { font-size: 1.5rem; font-weight: 700; }
+    .risk-low { color: #4ade80; } .risk-moderate { color: #facc15; } .risk-high { color: #fb923c; } .risk-critical { color: #f87171; }
+    .images-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 24px; }
+    .img-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px; text-align: center; }
+    .img-card h3 { font-size: 1rem; color: #38bdf8; margin-bottom: 10px; }
+    .img-card img { width: 100%; max-height: 340px; object-fit: contain; border-radius: 8px; background: #020617; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Retinal Hemorrhage & Lesion Detection</h1>
+      <p>Automated Retinal Fundus Image Analysis using Green Channel CLAHE & Morphological Segmentation</p>
+    </header>
+    <div class="upload-card">
+      <p>Upload a Retinal Fundus Image (JPG / PNG)</p>
+      <input type="file" id="fileInput" accept="image/*" />
+      <div class="btn-group">
+        <label for="fileInput" class="btn btn-primary">Choose Fundus Image</label>
+        <button class="btn btn-primary" id="analyzeBtn" style="background:#10b981;">Analyze Image</button>
+        <button class="btn btn-secondary" id="sampleBtn">Try Sample Retinal Image</button>
+      </div>
+      <div class="file-name" id="fileName">No file chosen</div>
+    </div>
+    <div class="error-box" id="errorBox"></div>
+    <div class="loader" id="loader">Analyzing retinal image...</div>
+    <div class="results" id="results">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-label">Detected Hemorrhages</div><div class="stat-value" id="lesionCount">0</div></div>
+        <div class="stat-card"><div class="stat-label">Affected Area</div><div class="stat-value" id="affectedArea">0%</div></div>
+        <div class="stat-card"><div class="stat-label">Severity</div><div class="stat-value" id="severityText" style="font-size:1.15rem;">-</div></div>
+      </div>
+      <div class="images-grid">
+        <div class="img-card"><h3>1. Original Fundus</h3><img id="originalImg" /></div>
+        <div class="img-card"><h3>2. Green Channel + CLAHE</h3><img id="enhancedImg" /></div>
+        <div class="img-card"><h3>3. Detected Hemorrhages</h3><img id="annotatedImg" /></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const fileInput = document.getElementById("fileInput"), fileName = document.getElementById("fileName");
+    const loader = document.getElementById("loader"), errorBox = document.getElementById("errorBox"), results = document.getElementById("results");
+    fileInput.addEventListener("change", () => fileName.textContent = fileInput.files.length ? "Selected: " + fileInput.files[0].name : "No file chosen");
+    function showError(msg) { errorBox.textContent = msg; errorBox.style.display = "block"; }
+    function renderResults(data) {
+      document.getElementById("lesionCount").textContent = data.lesion_count;
+      document.getElementById("affectedArea").textContent = data.affected_area_pct + "%";
+      const sev = document.getElementById("severityText");
+      sev.textContent = data.severity; sev.className = "stat-value risk-" + data.risk_level;
+      document.getElementById("originalImg").src = data.original_image;
+      document.getElementById("enhancedImg").src = data.enhanced_image;
+      document.getElementById("annotatedImg").src = data.annotated_image;
+      results.style.display = "block";
+    }
+    document.getElementById("analyzeBtn").addEventListener("click", async () => {
+      errorBox.style.display = "none";
+      if (!fileInput.files.length) return showError("Please select an image first.");
+      const formData = new FormData(); formData.append("file", fileInput.files[0]);
+      loader.style.display = "block"; results.style.display = "none";
+      try {
+        const res = await fetch("/predict", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Prediction failed.");
+        renderResults(data);
+      } catch (err) { showError(err.message); } finally { loader.style.display = "none"; }
+    });
+    document.getElementById("sampleBtn").addEventListener("click", async () => {
+      errorBox.style.display = "none"; loader.style.display = "block"; results.style.display = "none";
+      try {
+        const res = await fetch("/sample");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Sample failed.");
+        renderResults(data);
+      } catch (err) { showError(err.message); } finally { loader.style.display = "none"; }
+    });
+  </script>
+</body>
+</html>
