@@ -2,7 +2,7 @@ import os
 from flask import Flask, render_template, request, jsonify
 from detector import detect_hemorrhages, generate_sample_fundus_bytes
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=".")
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
 @app.route("/")
